@@ -2,6 +2,8 @@ from tensorflow.keras.models import load_model
 from time import sleep
 from tensorflow.keras.preprocessing.image import img_to_array
 from tensorflow.keras.preprocessing import image
+import matplotlib.pyplot as plt
+import time
 import cv2
 import numpy as np
 
@@ -11,31 +13,51 @@ emotion_labels=["Angry","Disguist","Fear","Happy","Neutral","Sad","Surprise"]
 
 cap=cv2.VideoCapture(0)
 
+prev_time=0
+
 while True:
     ret,frame=cap.read()
     if not ret:
         break
     labels=[]
     gray=cv2.cvtColor(frame,cv2.COLOR_BGR2GRAY)
-    faces=face_classifier.detectMultiScale(gray)
-    for (x,y,w,h) in faces:
+    faces=face_classifier.detectMultiScale(gray,minNeighbors=4)
+    
+    if len(faces)>0:
+       for (x,y,w,h) in faces:
         cv2.rectangle(frame,(x,y),(x+w,y+h),(0,255,0),2)
         roi_gray=gray[y:y+h,x:x+w]
         roi_gray=cv2.resize(roi_gray,(48,48),interpolation=cv2.INTER_AREA)
 
         if np.sum([roi_gray])!=0:
-            roi=roi_gray.astype("float")/255.0
-            roi=img_to_array(roi)
-            roi=np.expand_dims(roi,axis=0)
+           roi=roi_gray.astype("float")/255.0
+           roi=img_to_array(roi)
+           roi=np.expand_dims(roi,axis=0)
 
-            prediction=classifier.predict(roi)[0]
-            label=emotion_labels[prediction.argmax()]
-            label_position=(x,y)
-            cv2.putText(frame,label,label_position,cv2.FONT_HERSHEY_SIMPLEX,1,(255,0,0),2)
-        else:
-             cv2.putText(frame,"No face detected",(30,80),cv2.FONT_HERSHEY_SIMPLEX,1,(255,0,0),2)
+           prediction=classifier.predict(roi)[0]
+           max_index=prediction.argmax()
+           label=emotion_labels[max_index]
+
+           confidence=prediction[max_index]*100
+           text=f"{label} ({confidence:.2f})%"
+
+           label_position=(x,y)
+
+           cv2.putText(frame,text,label_position,cv2.FONT_HERSHEY_SIMPLEX,1,(255,0,0),2)
+
+    else:
+        cv2.putText(frame,"No face detected",(20,80),cv2.FONT_HERSHEY_SIMPLEX,1,(255,0,0),2)
+
+    #FPS calculation
+    curr_time=time.time()
+    fps=1/(curr_time-prev_time)
+    prev_time=curr_time
+
+    cv2.putText(frame,f"FPS: {int(fps)}",(20,40),cv2.FONT_HERSHEY_SIMPLEX,1,(255,255,0),2)
+
     cv2.imshow("Emotion Detector",frame)
     if cv2.waitKey(1) & 0xFF == ord("q"):
         break
+
 cap.release()
 cv2.destroyAllWindows()
